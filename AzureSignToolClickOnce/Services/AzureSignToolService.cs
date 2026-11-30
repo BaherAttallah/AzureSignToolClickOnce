@@ -17,17 +17,32 @@ namespace AzureSignToolClickOnce.Services
     {
         private const string DotnetMageVersion = "9.0.0";
         
-        public void Start(string description, string path, string timeStampUrl, string timeStampUrlRfc3161, string keyVaultUrl, string tenantId, string clientId, string clientSecret, string certName)
+        public void Start(string description, string path, string timeStampUrl, string timeStampUrlRfc3161, string keyVaultUrl, string tenantId, string clientId, string clientSecret, string certName, string localCertThumbprint = "")
         {
             // Ensure dotnet-mage is installed before proceeding
             EnsureDotnetMageInstalled();
 
-            var tokenCredential = new ClientSecretCredential(tenantId, clientId, clientSecret);
-            var client = new CertificateClient(vaultUri: new Uri(keyVaultUrl), credential: tokenCredential);
-            var cert = client.GetCertificate(certName).Value;
-            var certificate = new X509Certificate2(cert.Cer);
-            var keyIdentifier = cert.KeyId;
-            var rsa = RSAFactory.Create(tokenCredential, keyIdentifier, certificate);
+            X509Certificate2 certificate;
+            RSA rsa;
+            if (!string.IsNullOrEmpty(localCertThumbprint))
+            {
+                // Offline testing: use a certificate from the CurrentUser store instead of Key Vault
+                using (var store = new X509Store(StoreName.My, StoreLocation.CurrentUser))
+                {
+                    store.Open(OpenFlags.ReadOnly);
+                    certificate = store.Certificates.Find(X509FindType.FindByThumbprint, localCertThumbprint, false)[0];
+                }
+                rsa = certificate.GetRSAPrivateKey();
+            }
+            else
+            {
+                var tokenCredential = new ClientSecretCredential(tenantId, clientId, clientSecret);
+                var client = new CertificateClient(vaultUri: new Uri(keyVaultUrl), credential: tokenCredential);
+                var cert = client.GetCertificate(certName).Value;
+                certificate = new X509Certificate2(cert.Cer);
+                var keyIdentifier = cert.KeyId;
+                rsa = RSAFactory.Create(tokenCredential, keyIdentifier, certificate);
+            }
 
             // We need to be explicit about the order these files are signed in. The data files must be signed first
             // Then the .manifest file
