@@ -6,7 +6,7 @@ Write-Host
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $ScriptDir
 
-$SourceDir = ".\AzureSignToolClickOnce\bin\Debug"
+$SourceDir = ".\AzureSignToolClickOnce\bin\Release"
 $OutputDir = ".\"
 $MainExe = "AzureSignToolClickOnce.exe"
 $OutputExe = "AzureKeyVaultSigner.exe"
