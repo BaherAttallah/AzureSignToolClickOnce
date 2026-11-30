@@ -5,7 +5,7 @@ namespace AzureSignToolClickOnce
 {
     class Program
     {
-        static void Main(string[] args)
+        static int Main(string[] args)
         {
             var path = ".";
             var description = string.Empty;
@@ -74,34 +74,34 @@ namespace AzureSignToolClickOnce
                 if (string.IsNullOrEmpty(keyVaultUrl))
                 {
                     Console.WriteLine($"Missing option -azure-key-vault-url");
-                    return;
+                    return 1;
                 }
                 if (string.IsNullOrEmpty(clientId))
                 {
                     Console.WriteLine($"Missing option -azure-key-vault-client-id");
-                    return;
+                    return 1;
                 }
                 if (string.IsNullOrEmpty(clientSecret))
                 {
                     Console.WriteLine($"Missing option -azure-key-vault-client-secret");
-                    return;
+                    return 1;
                 }
                 if (string.IsNullOrEmpty(ADTenantId))
                 {
                     Console.WriteLine($"Missing option -azure-key-vault-tenant-id");
-                    return;
+                    return 1;
                 }
                 if (string.IsNullOrEmpty(certName))
                 {
                     Console.WriteLine($"Missing option -azure-key-vault-certificate");
-                    return;
+                    return 1;
                 }
             }
 
             if (string.IsNullOrEmpty(description))
             {
                 Console.WriteLine($"Missing option -description");
-                return;
+                return 1;
             }
             if (string.IsNullOrEmpty(timeStampUrl))
             {
@@ -114,6 +114,7 @@ namespace AzureSignToolClickOnce
 
             var service = new AzureSignToolService();
             service.Start(description, path, timeStampUrl, timeStampUrlRfc3161, keyVaultUrl, ADTenantId, clientId, clientSecret, certName, localCertThumbprint);
+            return 0;
         }
     }
 }
