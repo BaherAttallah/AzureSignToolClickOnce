@@ -5,7 +5,7 @@ namespace AzureSignToolClickOnce
 {
     class Program
     {
-        static void Main(string[] args)
+        static int Main(string[] args)
         {
             var path = ".";
             var description = string.Empty;
@@ -16,6 +16,7 @@ namespace AzureSignToolClickOnce
             var clientId = string.Empty;
             var clientSecret = string.Empty;
             var certName = string.Empty;
+            var localCertThumbprint = string.Empty;
 
             foreach (string arg in args)
             {
@@ -50,6 +51,9 @@ namespace AzureSignToolClickOnce
                     case "-azure-key-vault-certificate":
                         certName = value;
                         break;
+                    case "-local-cert-thumbprint":
+                        localCertThumbprint = value;
+                        break;
                     case "-timestamp-sha2":
                         timeStampUrl = value;
                         break;
@@ -65,35 +69,39 @@ namespace AzureSignToolClickOnce
             }
             Console.WriteLine($"Path: {path}");
 
-            if (string.IsNullOrEmpty(keyVaultUrl))
+            if (string.IsNullOrEmpty(localCertThumbprint))
             {
-                Console.WriteLine($"Missing option -azure-key-vault-url");
-                return;
+                if (string.IsNullOrEmpty(keyVaultUrl))
+                {
+                    Console.WriteLine($"Missing option -azure-key-vault-url");
+                    return 1;
+                }
+                if (string.IsNullOrEmpty(clientId))
+                {
+                    Console.WriteLine($"Missing option -azure-key-vault-client-id");
+                    return 1;
+                }
+                if (string.IsNullOrEmpty(clientSecret))
+                {
+                    Console.WriteLine($"Missing option -azure-key-vault-client-secret");
+                    return 1;
+                }
+                if (string.IsNullOrEmpty(ADTenantId))
+                {
+                    Console.WriteLine($"Missing option -azure-key-vault-tenant-id");
+                    return 1;
+                }
+                if (string.IsNullOrEmpty(certName))
+                {
+                    Console.WriteLine($"Missing option -azure-key-vault-certificate");
+                    return 1;
+                }
             }
-            if (string.IsNullOrEmpty(clientId))
-            {
-                Console.WriteLine($"Missing option -azure-key-vault-client-id");
-                return;
-            }
-            if (string.IsNullOrEmpty(clientSecret))
-            {
-                Console.WriteLine($"Missing option -azure-key-vault-client-secret");
-                return;
-            }
-            if (string.IsNullOrEmpty(ADTenantId))
-            {
-                Console.WriteLine($"Missing option -azure-key-vault-tenant-id");
-                return;
-            }
-            if (string.IsNullOrEmpty(certName))
-            {
-                Console.WriteLine($"Missing option -azure-key-vault-certificate");
-                return;
-            }
+
             if (string.IsNullOrEmpty(description))
             {
                 Console.WriteLine($"Missing option -description");
-                return;
+                return 1;
             }
             if (string.IsNullOrEmpty(timeStampUrl))
             {
@@ -105,7 +113,8 @@ namespace AzureSignToolClickOnce
             }
 
             var service = new AzureSignToolService();
-            service.Start(description, path, timeStampUrl, timeStampUrlRfc3161, keyVaultUrl, ADTenantId, clientId, clientSecret, certName);
+            service.Start(description, path, timeStampUrl, timeStampUrlRfc3161, keyVaultUrl, ADTenantId, clientId, clientSecret, certName, localCertThumbprint);
+            return 0;
         }
     }
 }

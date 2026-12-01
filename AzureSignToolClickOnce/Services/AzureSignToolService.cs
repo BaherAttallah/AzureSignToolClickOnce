@@ -17,17 +17,32 @@ namespace AzureSignToolClickOnce.Services
     {
         private const string DotnetMageVersion = "9.0.0";
         
-        public void Start(string description, string path, string timeStampUrl, string timeStampUrlRfc3161, string keyVaultUrl, string tenantId, string clientId, string clientSecret, string certName)
+        public void Start(string description, string path, string timeStampUrl, string timeStampUrlRfc3161, string keyVaultUrl, string tenantId, string clientId, string clientSecret, string certName, string localCertThumbprint = "")
         {
             // Ensure dotnet-mage is installed before proceeding
             EnsureDotnetMageInstalled();
 
-            var tokenCredential = new ClientSecretCredential(tenantId, clientId, clientSecret);
-            var client = new CertificateClient(vaultUri: new Uri(keyVaultUrl), credential: tokenCredential);
-            var cert = client.GetCertificate(certName).Value;
-            var certificate = new X509Certificate2(cert.Cer);
-            var keyIdentifier = cert.KeyId;
-            var rsa = RSAFactory.Create(tokenCredential, keyIdentifier, certificate);
+            X509Certificate2 certificate;
+            RSA rsa;
+            if (!string.IsNullOrEmpty(localCertThumbprint))
+            {
+                // Offline testing: use a certificate from the CurrentUser store instead of Key Vault
+                using (var store = new X509Store(StoreName.My, StoreLocation.CurrentUser))
+                {
+                    store.Open(OpenFlags.ReadOnly);
+                    certificate = store.Certificates.Find(X509FindType.FindByThumbprint, localCertThumbprint, false)[0];
+                }
+                rsa = certificate.GetRSAPrivateKey();
+            }
+            else
+            {
+                var tokenCredential = new ClientSecretCredential(tenantId, clientId, clientSecret);
+                var client = new CertificateClient(vaultUri: new Uri(keyVaultUrl), credential: tokenCredential);
+                var cert = client.GetCertificate(certName).Value;
+                certificate = new X509Certificate2(cert.Cer);
+                var keyIdentifier = cert.KeyId;
+                rsa = RSAFactory.Create(tokenCredential, keyIdentifier, certificate);
+            }
 
             // We need to be explicit about the order these files are signed in. The data files must be signed first
             // Then the .manifest file
@@ -75,16 +90,19 @@ namespace AzureSignToolClickOnce.Services
             }
 
             var filesToSign = new List<string>();
-            var setupExe = files.Where(f => ".exe".Equals(Path.GetExtension(f), StringComparison.OrdinalIgnoreCase));
-            filesToSign.AddRange(setupExe);
+            // Authenticode-sign every exe and dll that has no signature yet, so App Control can allow the whole
+            // package by certificate. Files that are already signed (Microsoft runtime, vendor libraries) keep
+            // their own publisher's signature.
+            var binaries = files.Where(f => ".exe".Equals(Path.GetExtension(f), StringComparison.OrdinalIgnoreCase) ||
+                                            ".dll".Equals(Path.GetExtension(f), StringComparison.OrdinalIgnoreCase));
+            filesToSign.AddRange(binaries.Where(f => !IsAuthenticodeSigned(f)));
 
             // Find manifest files - there might be multiple in different version folders
             var manifestFiles = files.Where(f => ".manifest".Equals(Path.GetExtension(f), StringComparison.OrdinalIgnoreCase)).ToList();
-            
+
             if (manifestFiles.Count == 0)
             {
-                Console.WriteLine("No manifest file found");
-                return;
+                throw new Exception("No manifest file found");
             }
             
             if (manifestFiles.Count > 1)
@@ -179,7 +197,24 @@ namespace AzureSignToolClickOnce.Services
             foreach (var f in filesToSign)
             {
                 Console.WriteLine($"SignInAzureVault: {f}");
-                authenticodeKeyVaultSigner.SignFile(f.AsSpan(), description.AsSpan(), supportUrl.AsSpan(), null);
+                var result = authenticodeKeyVaultSigner.SignFile(f.AsSpan(), description.AsSpan(), supportUrl.AsSpan(), null);
+                if (result != 0)
+                {
+                    throw new Exception($"Authenticode signing failed for {f} (HRESULT 0x{result:X8})");
+                }
+            }
+        }
+
+        private static bool IsAuthenticodeSigned(string file)
+        {
+            try
+            {
+                X509Certificate.CreateFromSignedFile(file);
+                return true;
+            }
+            catch (CryptographicException)
+            {
+                return false;
             }
         }
 
